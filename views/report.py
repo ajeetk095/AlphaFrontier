@@ -8,10 +8,9 @@ from urllib.parse import quote
 import streamlit as st
 import streamlit.components.v1 as components
 
-import helpers as H
+from ui import layout as L
 
-H.page_setup("Report & Methodology", "📘")
-st.title("📘 Research report, explained simply")
+L.page_header("report", title="Research report, explained simply")
 st.caption(
     "MScFE 652 Portfolio Management · Group Work Project 1 · WorldQuant University · "
     "Group 13321 (Ajeet Kumar, Rajkumar S, Yijing Hong)"
@@ -271,4 +270,3 @@ else:
 
 st.markdown("## Further reading")
 st.link_button("Technical documentation and detailed formulas", repo_file_url(FILES["technical"]))
-H.footer()

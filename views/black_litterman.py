@@ -2,14 +2,16 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-import helpers as H
 from core import data as D
 from core.blacklitterman import implied_returns, posterior
 from core.glossary import tip
 from core.optimize import InfeasibleError, annualised_inputs, max_sharpe, portfolio_stats
+from services import market
+from ui import components as C
+from ui import layout as L
+from ui.controls import settings_panel
 
-H.page_setup("Black-Litterman", "🧭")
-st.title("🧭 Black-Litterman: blend your views with the market's")
+L.page_header("black_litterman", title="Black-Litterman: blend your views with the market's")
 st.write("Plain optimisation trusts noisy past returns. Black-Litterman starts from what the **market collectively implies**, "
          "then nudges it toward **your own views**, as much as your confidence justifies.")
 
@@ -23,27 +25,28 @@ with st.expander("📖 The idea in four lines", expanded=False):
 With *no* views you get the market portfolio back, which is a sensible, stable default.
 """)
 
-cfg = H.sidebar_controls("bl", default_cap=1.0)
-delta = st.sidebar.slider("Market risk aversion (δ)", 1.0, 5.0, 2.5, 0.1, help="Higher δ → market implies higher required returns. 2.5 is a common default.")
-tau = st.sidebar.slider("Uncertainty in the prior (τ)", 0.01, 0.2, 0.05, 0.01, help="Higher τ → views carry more weight relative to the market prior.")
-prior_kind = st.sidebar.radio("Prior weights", ["Market-cap weights (live)", "Equal weights"])
+cfg, extra = settings_panel("bl", default_cap=1.0)
+b1, b2, b3 = extra.columns(3)
+delta = b1.slider("Market risk aversion (δ)", 1.0, 5.0, 2.5, 0.1, help="Higher δ → market implies higher required returns. 2.5 is a common default.")
+tau = b2.slider("Uncertainty in the prior (τ)", 0.01, 0.2, 0.05, 0.01, help="Higher τ → views carry more weight relative to the market prior.")
+prior_kind = b3.radio("Prior weights", ["Market-cap weights (live)", "Equal weights"])
 
 if len(cfg["tickers"]) < 3:
     st.warning("Pick at least 3 stocks.")
     st.stop()
 try:
-    mk = H.load_market(cfg["tickers"], cfg["mode"], cfg["demo"])
+    mk = market.load_market(cfg["tickers"], cfg["mode"], cfg["demo"])
 except D.DataError as exc:
-    st.error(f"{exc}  Try Demo mode.")
+    st.error(f"{exc}  Switch on **Demo data** in the header.")
     st.stop()
-H.badge(mk["source"], mk["as_of"])
+C.badge(mk["source"], mk["as_of"])
 rf = mk["rf"]
 mu_hist, cov = annualised_inputs(mk["rets_train"], cfg["shrink"], cfg["lw"])
 tick = list(cov.index)
 
 w_prior = pd.Series(1 / len(tick), index=tick)
 if prior_kind.startswith("Market") and not cfg["demo"]:
-    caps = H.caps_cached(tuple(tick))
+    caps = market.caps_cached(tuple(tick))
     if caps is not None:
         w_prior = caps / caps.sum()
     else:
@@ -104,11 +107,10 @@ else:
     st.info(f"Your views moved **{turn:.0%}** of the portfolio away from the market weights; the biggest change is in **{top}** "
             f"({w_prior[top]:.1%} → {w_bl[top]:.1%}). Try raising a view's confidence: the tilt grows. "
             "Notice the tilt is far gentler than plain optimisation would make it.")
-st.caption("Implementation: absolute views, Omega_ii = (1/confidence − 1)·τ·(PΣPᵀ)_ii, posterior returns via the He-Litterman formula, then long-only max-Sharpe with the cap from the sidebar.")
-H.quiz("bl", [
+st.caption("Implementation: absolute views, Omega_ii = (1/confidence − 1)·τ·(PΣPᵀ)_ii, posterior returns via the He-Litterman formula, then long-only max-Sharpe with the cap from Settings.")
+C.quiz("bl", [
     ("With no views, Black-Litterman returns…", ["Equal weights", "The prior (market) portfolio", "The highest-return stock"], 1,
      "Without views, the posterior equals the market-implied returns, which are optimal at the prior weights."),
     ("Raising your confidence in a view…", ["Moves expected return toward your view", "Has no effect", "Moves it toward the market"], 0,
      "Higher confidence shrinks the view's uncertainty, so it dominates the prior for that asset."),
 ])
-H.footer()

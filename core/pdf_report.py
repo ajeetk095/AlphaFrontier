@@ -20,7 +20,7 @@ def build_pdf(title: str, subtitle: str, sections: list[tuple[str, list]], discl
     """sections: [(heading, [str | DataFrame, ...]), ...]. Strings become paragraphs/bullets, DataFrames tables."""
     buf = io.BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=2 * cm, rightMargin=2 * cm, topMargin=2 * cm, bottomMargin=2 * cm,
-                            title=title, author="Portfolio Lab")
+                            title=title, author="AlphaFrontier")
     ss = getSampleStyleSheet()
     small = ParagraphStyle("small", parent=ss["BodyText"], fontSize=8, textColor=colors.grey)
     story = [Paragraph(_esc(title), ss["Title"]), Paragraph(_esc(subtitle), ss["BodyText"]),

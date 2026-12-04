@@ -2,10 +2,10 @@ import numpy as np
 import plotly.graph_objects as go
 import streamlit as st
 
-import helpers as H
+from ui import components as C
+from ui import layout as L
 
-H.page_setup("Learn & Quiz", "🎓")
-st.title("🎓 Learn portfolio theory by playing with it")
+L.page_header("learn", title="Learn portfolio theory by playing with it")
 st.write("Five short, interactive lessons. Drag the sliders: each one makes a core idea visible.")
 
 t1, t2, t3, t4, t5 = st.tabs(["1 · Diversification", "2 · Reward per risk", "3 · Noisy estimates", "4 · Your risk profile", "5 · Test yourself"])
@@ -105,7 +105,7 @@ with t4:
 
 # ------------------------------------------------------------------ 5
 with t5:
-    H.quiz("learn_final", [
+    C.quiz("learn_final", [
         ("Two stocks with correlation +1: what does mixing them do for risk?", ["Cuts it a lot", "Nothing beyond averaging", "Doubles it"], 1,
          "Perfectly correlated stocks give no diversification benefit."),
         ("A Sharpe ratio of 2.5 on 2 years of data means…", ["You'll keep earning that", "It was strong historically, but may not persist", "The stock is risk-free"], 1,
@@ -119,4 +119,3 @@ with t5:
         ("Which is a *scenario*, not a forecast?", ["'The portfolio will return 12%'", "'In 5% of simulated years, it lost more than 20%'", "'The Sharpe will stay above 2'"], 1,
          "Scenarios describe a range of possibilities built from history; they make no promise."),
     ], "Final quiz (6 questions)")
-H.footer()

@@ -5,7 +5,6 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-import helpers as H
 from core import data as D
 from core.models import MODELS, risk_contributions
 from core.optimize import InfeasibleError, annualised_inputs
@@ -19,24 +18,27 @@ from core.risk import (
     var_cvar_historical,
     var_cvar_parametric,
 )
+from services import market
+from ui import components as C
+from ui import layout as L
+from ui.controls import settings_panel
 
-H.page_setup("Risk & Stress", "🛡️")
-st.title("🛡️ Risk & stress tests")
+L.page_header("risk", title="Risk & stress tests")
 st.write("Averages hide the bad days. This page shows how much you could lose, which holdings drive the risk, and how the portfolio would have "
          "fared in real market crises.")
 
-cfg = H.sidebar_controls("rk", window=False)
-which = st.sidebar.radio("Portfolio to analyse", ["Max Sharpe (capped)", "Min variance (capped)", "Equal weight (1/N)"])
+cfg, extra = settings_panel("rk", window=False)
+which = extra.radio("Portfolio to analyse", ["Max Sharpe (capped)", "Min variance (capped)", "Equal weight (1/N)"])
 if len(cfg["tickers"]) < 3:
     st.warning("Pick at least 3 stocks.")
     st.stop()
 
 try:
-    hist = H.load_history(cfg["tickers"], date(2018, 1, 2), date.today(), cfg["demo"])
+    hist = market.load_history(cfg["tickers"], date(2018, 1, 2), date.today(), cfg["demo"])
 except D.DataError as exc:
-    st.error(f"{exc}  Try Demo mode.")
+    st.error(f"{exc}  Switch on **Demo data** in the header.")
     st.stop()
-H.badge(hist["source"], hist["as_of"])
+C.badge(hist["source"], hist["as_of"])
 prices = hist["prices"]
 rets = prices.pct_change().dropna(how="all")
 common = rets.dropna()
@@ -64,7 +66,7 @@ for level in (0.95, 0.99):
 tbl = pd.DataFrame(rows).set_index(["Confidence", "Horizon"])
 st.dataframe(tbl.style.format("{:.2%}"), use_container_width=True)
 hv, hc = var_cvar_historical(port, 0.99, 1)
-st.info(f"On the worst 1% of days the portfolio lost at least **{hv:.1%}** ({H.money(hv * amt)} on {H.money(amt)}), and **{hc:.1%}** ({H.money(hc * amt)}) on average. "
+st.info(f"On the worst 1% of days the portfolio lost at least **{hv:.1%}** ({C.money(hv * amt)} on {C.money(amt)}), and **{hc:.1%}** ({C.money(hc * amt)}) on average. "
         "Compare the *normal* and *historical* columns: when historical is larger, real markets have fatter tails than the bell curve assumes.")
 st.caption("VaR = the loss exceeded only on the worst days; CVaR = average loss on those days. 10-day figures use overlapping historical windows (historical) or √time scaling (normal).")
 
@@ -80,7 +82,7 @@ with c2:
     fig = go.Figure(go.Scatter(x=rv.index, y=rv.values, name="63-day volatility"))
     fig.update_layout(title="Rolling volatility (annualised)", yaxis_tickformat=".0%", height=320)
     st.plotly_chart(fig, use_container_width=True)
-st.caption(H.money(abs(dd.min()) * amt) + f" is what the worst peak-to-trough fall would have cost on {H.money(amt)}.")
+st.caption(C.money(abs(dd.min()) * amt) + f" is what the worst peak-to-trough fall would have cost on {C.money(amt)}.")
 
 st.markdown("### 3 · What actually drives the risk?")
 _, cov = annualised_inputs(common.iloc[-504:])
@@ -119,15 +121,14 @@ if hist["bench"] is not None:
     shock = st.slider("Market move", -50, 10, -20, 1, format="%d%%") / 100
     impact = beta * shock
     k = st.columns(3)
-    H.metric(k[0], "Portfolio beta", f"{beta:.2f}", "Beta")
-    H.metric(k[1], "Estimated portfolio move", H.pct(impact))
-    H.metric(k[2], f"On {H.money(amt)}", H.money(impact * amt))
+    C.metric(k[0], "Portfolio beta", f"{beta:.2f}", "Beta")
+    C.metric(k[1], "Estimated portfolio move", C.pct(impact))
+    C.metric(k[2], f"On {C.money(amt)}", C.money(impact * amt))
     st.caption("A linear approximation. Real crashes also raise correlations and gaps, so treat this as a floor on the damage, not a ceiling.")
 else:
     st.info("Benchmark data unavailable, so the beta shock is skipped.")
 
-H.quiz("rk", [
+C.quiz("rk", [
     ("CVaR is…", ["The loss exceeded on the worst days", "The average loss on those worst days", "Daily volatility"], 1, "CVaR (expected shortfall) averages the tail beyond VaR."),
     ("A holding with 10% of the money but 25% of the risk is…", ["Safe", "Volatile or highly correlated with others", "Mis-measured"], 1, "Risk share depends on volatility and correlation, not only weight."),
 ])
-H.footer()

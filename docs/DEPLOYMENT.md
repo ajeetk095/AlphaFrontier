@@ -26,7 +26,7 @@ If GitHub asks for a password, use a **Personal Access Token** (GitHub → Setti
 
 ## 3 · After it's live
 - Add the live URL to the repo's **About** box, README, LinkedIn and resume.
-- Update `LINKEDIN` in `pages/5_About_and_Hire.py` if your real handle differs (**double-check it**: the bio you gave says `ajeek095`, which may be a typo for `ajeetk095`).
+- Update `LINKEDIN` in `views/about.py` if your real handle differs (**double-check it**: the bio you gave says `ajeek095`, which may be a typo for `ajeetk095`).
 - Optional: add a screenshot to the README.
 
 ## 4 · Turn on the data fallback (recommended, 2 minutes)

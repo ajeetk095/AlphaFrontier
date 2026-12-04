@@ -4,24 +4,28 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-import helpers as H
 from core import data as D
 from core.backtest import BTConfig, backtest_table, rolling_sharpe, run_backtest, sharpe_diff_test
 from core.insights import backtest_verdict
 from core.models import MODEL_BLURBS, MODELS
 from core.risk import drawdown_series
+from services import market
+from ui import activity
+from ui import components as C
+from ui import layout as L
+from ui.controls import settings_panel
 
-H.page_setup("Walk-forward back-test", "⏱️")
-st.title("⏱️ Walk-forward back-test")
+L.page_header("backtest", title="Walk-forward back-test")
 st.write("The honest test: at every rebalance date the model sees **only the past**, picks weights, pays trading costs, "
          "and is judged on what happens next. Does clever optimisation beat just splitting money equally?")
 
-cfg = H.sidebar_controls("bt", default_cap=0.15, window=False)
-sb = st.sidebar
-years = sb.slider("Years of history", 4, 12, 8, help="Longer = more market regimes, but fewer stocks have that much data.")
-lookback_y = sb.select_slider("Look-back for each estimate (years)", [1, 2, 3], value=2)
-rebalance = sb.radio("Rebalance", ["Monthly", "Quarterly"])
-cost = sb.slider("Trading cost (bps per unit of turnover)", 0, 50, 10, help="1 bp = 0.01%. 10 bps is realistic for liquid US large caps.")
+cfg, extra = settings_panel("bt", default_cap=0.15, window=False)
+sb = extra
+s1, s2, s3, s4 = sb.columns(4)
+years = s1.slider("Years of history", 4, 12, 8, help="Longer = more market regimes, but fewer stocks have that much data.")
+lookback_y = s2.select_slider("Look-back for each estimate (years)", [1, 2, 3], value=2)
+rebalance = s3.radio("Rebalance", ["Monthly", "Quarterly"])
+cost = s4.slider("Trading cost (bps per unit of turnover)", 0, 50, 10, help="1 bp = 0.01%. 10 bps is realistic for liquid US large caps.")
 strategies = sb.multiselect("Strategies", list(MODELS), default=["Max Sharpe", "Min variance", "Risk parity", "HRP", "Equal weight (1/N)"])
 
 if len(cfg["tickers"]) < 3 or not strategies:
@@ -39,13 +43,14 @@ def _bt(rets, strats, lookback, rebal, cost_bps, cap, shrink, lw, rf):
     return run_backtest(rets, list(strats), c)
 
 
+st.subheader("Run back-test")
 if st.button("▶ Run walk-forward back-test", type="primary"):
     end = date.today()
     start = end - timedelta(days=int(365.25 * years))
     try:
-        hist = H.load_history(cfg["tickers"], start, end, cfg["demo"])
+        hist = market.load_history(cfg["tickers"], start, end, cfg["demo"])
     except D.DataError as exc:
-        st.error(f"{exc}  Try Demo mode.")
+        st.error(f"{exc}  Switch on **Demo data** in the header.")
         st.stop()
     rets = hist["prices"].pct_change().dropna()
     lb = 252 * lookback_y
@@ -59,14 +64,15 @@ if st.button("▶ Run walk-forward back-test", type="primary"):
             st.error(f"Back-test failed: {exc}")
             st.stop()
     st.session_state["bt"] = (res, hist, cost, cfg["cap"], rebalance)
+    activity.log("Back-test", f"{len(strategies)} strategies · {years}y · {rebalance.lower()}", "backtest")
 
 if "bt" not in st.session_state:
-    st.info("Choose strategies in the sidebar and press **Run walk-forward back-test**.")
-    H.footer()
+    C.empty_state("No back-test results yet.", "⏱️")
+    st.info("Choose strategies in Settings above and press **Run walk-forward back-test**.")
     st.stop()
 
 res, hist, cost_, cap_, reb_ = st.session_state["bt"]
-H.badge(hist["source"], hist["as_of"])
+C.badge(hist["source"], hist["as_of"])
 first = next(iter(res.values()))["returns"].index
 st.caption(f"Evaluation period {first[0]:%d %b %Y} → {first[-1]:%d %b %Y} · {reb_.lower()} rebalancing · cap {cap_:.0%} · costs {cost_} bps")
 
@@ -85,7 +91,7 @@ logy = st.toggle("Log scale", value=False)
 fig = go.Figure()
 for k, v in curves.items():
     fig.add_scatter(x=v.index, y=v.values, name=k)
-fig.update_layout(yaxis_title=f"Value of {H.money(cfg['amount'])}", yaxis_type="log" if logy else "linear", height=440)
+fig.update_layout(yaxis_title=f"Value of {C.money(cfg['amount'])}", yaxis_type="log" if logy else "linear", height=440)
 st.plotly_chart(fig, use_container_width=True)
 
 c1, c2 = st.columns(2)
@@ -134,10 +140,9 @@ st.plotly_chart(fig, use_container_width=True)
 st.warning("**Read with care.** (1) *Hindsight bias*: today's mega-cap names are in the test universe because they already succeeded. "
            "(2) A single historical path is one draw from many possible ones. (3) Costs are a simple proportional model; real costs include spread and market impact. "
            "(4) Taxes are ignored.")
-H.quiz("bt", [
+C.quiz("bt", [
     ("Why do we require weights at day t to use only data before t?", ["Speed", "To avoid look-ahead bias", "Regulation"], 1,
      "Using the future would make any strategy look brilliant, and unrealisable."),
     ("If the 90% interval for a Sharpe difference includes zero, we should…", ["Declare a winner anyway", "Treat the ranking as inconclusive", "Add more stocks"], 1,
      "The data can't distinguish the strategies from noise."),
 ])
-H.footer()

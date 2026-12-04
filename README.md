@@ -38,6 +38,17 @@ flowchart LR
   O & M --> API[FastAPI /optimize]
 ```
 
+## Project structure
+```
+app.py          router + global shell (header, grouped sidebar navigation, footer)
+views/          one module per page; each follows: page header → Settings & filters → run/content → results
+ui/             design system (tokens, CSS), layout shell, components, page-level settings panel, nav registry
+services/       cached data access and overview computations
+core/           pure-Python finance engine (no Streamlit dependency)
+api/            FastAPI service
+```
+The sidebar is navigation only; every page owns its filters. Add a page by creating `views/<name>.py` and one entry in `ui/nav.py`.
+
 ## Run locally
 ```bash
 git clone https://github.com/ajeetk095/portfolio-lab.git && cd portfolio-lab

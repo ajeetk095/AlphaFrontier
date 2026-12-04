@@ -3,29 +3,32 @@ import plotly.graph_objects as go
 import streamlit as st
 from plotly.subplots import make_subplots
 
-import helpers as H
 from core import data as D
 from core.models import MODEL_BLURBS, MODELS
 from core.optimize import InfeasibleError, annualised_inputs, portfolio_stats
 from core.performance import portfolio_returns, summarise
 from core.risk import var_cvar_historical
 from core.robustness import bootstrap_weights, stability_summary
+from services import market
+from ui import activity
+from ui import components as C
+from ui import layout as L
+from ui.controls import settings_panel
 
-H.page_setup("Model comparison", "⚖️")
-st.title("⚖️ Model comparison & the estimation-noise lab")
+L.page_header("models", title="Model comparison & the estimation-noise lab")
 st.write("Six ways to build a portfolio from the same data. They agree on the big picture and differ on how much they trust the numbers.")
 
-cfg = H.sidebar_controls("mc")
-chosen = st.sidebar.multiselect("Models", list(MODELS), default=list(MODELS))
+cfg, extra = settings_panel("mc")
+chosen = extra.multiselect("Models", list(MODELS), default=list(MODELS))
 if len(cfg["tickers"]) < 3 or not chosen:
     st.warning("Pick at least 3 stocks and one model.")
     st.stop()
 try:
-    mk = H.load_market(cfg["tickers"], cfg["mode"], cfg["demo"])
+    mk = market.load_market(cfg["tickers"], cfg["mode"], cfg["demo"])
 except D.DataError as exc:
-    st.error(f"{exc}  Try Demo mode.")
+    st.error(f"{exc}  Switch on **Demo data** in the header.")
     st.stop()
-H.badge(mk["source"], mk["as_of"])
+C.badge(mk["source"], mk["as_of"])
 rf, tr, te = mk["rf"], mk["rets_train"], mk["rets_test"]
 mu, cov = annualised_inputs(tr, cfg["shrink"], cfg["lw"])
 
@@ -77,6 +80,7 @@ c1, c2 = st.columns(2)
 n_boot = c1.slider("Resamples", 20, 120, 40, 10)
 shr = c2.slider("Shrinkage for the stabilised version", 0.0, 1.0, 0.8, 0.1)
 if st.button("▶ Run noise lab", type="primary"):
+    activity.log("Noise lab", f"{len(cfg['tickers'])} stocks · {len(chosen)} models", "models")
     with st.spinner("Re-optimising on resampled histories…"):
         raw = bootstrap_weights(tr, rf, cfg["cap"], n_boot, 0.0, False, seed=1)
         stab = bootstrap_weights(tr, rf, cfg["cap"], n_boot, shr, True, seed=1)
@@ -95,13 +99,12 @@ if "noise" in st.session_state:
         fig.update_layout(height=420)
         st.plotly_chart(fig, use_container_width=True)
         k = st.columns(2)
-        H.metric(k[0], "Average weight swing (raw)", H.pct(sr["avg_weight_swing"], 0))
-        H.metric(k[1], "Average weight swing (stabilised)", H.pct(ss["avg_weight_swing"], 0), delta=f"{ss['avg_weight_swing'] - sr['avg_weight_swing']:+.0%}", )
+        C.metric(k[0], "Average weight swing (raw)", C.pct(sr["avg_weight_swing"], 0))
+        C.metric(k[1], "Average weight swing (stabilised)", C.pct(ss["avg_weight_swing"], 0), delta=f"{ss['avg_weight_swing'] - sr['avg_weight_swing']:+.0%}", )
         st.info("A *weight swing* of 50% means that, on average, half the portfolio would be replaced if you had seen a slightly different sample of history. "
                 "Stabilised inputs reduce that churn, which is why they usually produce better out-of-sample behaviour and lower trading costs.")
 
-H.quiz("mc", [
+C.quiz("mc", [
     ("Which method ignores expected returns entirely?", ["Max Sharpe", "Min variance", "Both"], 1, "Min variance uses only the covariance matrix, so it avoids return-estimation noise."),
     ("Wide boxes in the noise lab mean…", ["The stock is risky", "The optimiser's choice is unstable", "The cap is too tight"], 1, "The same data, resampled, gives very different 'optimal' weights."),
 ])
-H.footer()

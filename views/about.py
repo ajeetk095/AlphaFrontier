@@ -2,9 +2,7 @@ from urllib.parse import quote
 
 import streamlit as st
 
-import helpers as H
-
-H.page_setup("About & Hire", "👤")
+from ui import layout as L
 
 EMAIL = "ajeetk095@gmail.com"
 GITHUB = "https://github.com/ajeetk095"
@@ -15,7 +13,7 @@ def mailto(subject: str, body: str) -> str:
     return f"mailto:{EMAIL}?subject={quote(subject)}&body={quote(body)}"
 
 
-st.title("👤 About the developer")
+L.page_header("about", title="About the developer")
 st.markdown("## Ajeet Kumar")
 st.markdown("### Bridging code & capital.")
 st.markdown(
@@ -58,7 +56,7 @@ with a:
     st.markdown("#### 💼 Full-time role")
     st.caption("Quant research, financial engineering, data science, AI/ML.")
     st.link_button("Email about a role", mailto("Full-time opportunity: Quant Research / Financial Engineering",
-        "Hi Ajeet,\n\nI came across Portfolio Lab and would like to discuss a role at our company.\n\nCompany:\nRole:\nLocation / remote:\n\nBest,\n"), use_container_width=True)
+        "Hi Ajeet,\n\nI came across AlphaFrontier and would like to discuss a role at our company.\n\nCompany:\nRole:\nLocation / remote:\n\nBest,\n"), use_container_width=True)
 with b:
     st.markdown("#### 🛠️ Freelance / project")
     st.caption("Dashboards, backtests, risk tools, ML prototypes.")
@@ -77,7 +75,6 @@ f.link_button("✉️ ajeetk095@gmail.com", f"mailto:{EMAIL}", use_container_wid
 
 st.markdown("## About this project")
 st.markdown(
-    "Portfolio Lab began as **MScFE 652 Group Work Project 1** at WorldQuant University (Group 13321: Ajeet Kumar, Rajkumar S, Yijing Hong) "
+    "AlphaFrontier began as **MScFE 652 Group Work Project 1** at WorldQuant University (Group 13321: Ajeet Kumar, Rajkumar S, Yijing Hong) "
     "and was turned into a live, open-source app by Ajeet Kumar. Data: Yahoo Finance and Kenneth R. French's Data Library."
 )
-H.footer()

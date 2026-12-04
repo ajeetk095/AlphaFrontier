@@ -4,21 +4,24 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-import helpers as H
 from core import data as D
 from core.factors import factor_correlation, factor_summary, is_india_portfolio, run_ff5, run_market_model
 from core.insights import factor_story
 from core.optimize import InfeasibleError, annualised_inputs, max_sharpe
 from core.performance import portfolio_returns
+from services import market
+from ui import components as C
+from ui import layout as L
+from ui.controls import settings_panel
 
-H.page_setup("Factor Analysis", "🔬")
-st.title("🔬 Factor Analysis: what drives the portfolio?")
+L.page_header("factors", title="Factor Analysis: what drives the portfolio?")
 st.write("Stocks don't move randomly. Decades of research show a handful of *factors* explain much of their behaviour. "
          "This page measures how much of each factor your portfolio carries (its **exposure** or **beta**).")
 
-cfg = H.sidebar_controls("fac")
-freq = st.sidebar.radio("Data frequency", ["Daily", "Weekly"], help="Weekly smooths noise but has fewer observations.")
-train_frac = st.sidebar.slider("Share of data used for training", 0.5, 0.9, 0.7, 0.05)
+cfg, extra = settings_panel("fac")
+f1, f2 = extra.columns(2)
+freq = f1.radio("Data frequency", ["Daily", "Weekly"], help="Weekly smooths noise but has fewer observations.")
+train_frac = f2.slider("Share of data used for training", 0.5, 0.9, 0.7, 0.05)
 
 with st.expander("📖 The five factors in plain English", expanded=False):
     st.markdown(
@@ -37,11 +40,11 @@ if len(cfg["tickers"]) < 3:
     st.warning("Pick at least 3 stocks.")
     st.stop()
 try:
-    mk = H.load_market(cfg["tickers"], cfg["mode"], cfg["demo"])
+    mk = market.load_market(cfg["tickers"], cfg["mode"], cfg["demo"])
 except D.DataError as exc:
-    st.error(f"{exc}  Try Demo mode.")
+    st.error(f"{exc}  Switch on **Demo data** in the header.")
     st.stop()
-H.badge(mk["source"], mk["as_of"])
+C.badge(mk["source"], mk["as_of"])
 india = is_india_portfolio(cfg["tickers"])
 if mk["ff"] is None and not india:
     st.error("Fama-French factor data is unavailable right now. " + " ".join(mk["notes"]))
@@ -61,8 +64,8 @@ if india:
             "India-specific size/value/profitability factors are not included.")
     a_, b_, c_, d_ = mk["windows"]
     try:
-        nifty = mk["bench"] if cfg["demo"] else H.series_cached("^NSEI", a_, d_)[0]
-        rf_in = st.sidebar.number_input("Indian risk-free rate (annual %)", 0.0, 15.0, 6.8, 0.1) / 100
+        nifty = mk["bench"] if cfg["demo"] else market.series_cached("^NSEI", a_, d_)[0]
+        rf_in = st.number_input("Indian risk-free rate (annual %)", 0.0, 15.0, 6.8, 0.1) / 100
         mm = run_market_model(port, nifty.pct_change().dropna(), rf_in, train_frac)
     except (D.DataError, ValueError) as exc:
         st.error(str(exc))
@@ -70,11 +73,10 @@ if india:
     t = pd.DataFrame({"OLS": mm["ols"].coef, "OLS p-value": mm["ols"].p, "Robust (Huber)": mm["robust"].coef}).rename(index={"const": "Alpha (daily)", "MKT_RF": "Beta to Nifty 50"})
     st.dataframe(t.style.format("{:.3f}"), use_container_width=True)
     k = st.columns(3)
-    H.metric(k[0], "Beta", f"{mm['ols'].loc['MKT_RF', 'coef']:.2f}", "Beta")
-    H.metric(k[1], "R² (in sample)", H.pct(mm["r2"], 0), "R-squared")
-    H.metric(k[2], "R² on unseen data", H.pct(mm["r2_oos"], 0))
+    C.metric(k[0], "Beta", f"{mm['ols'].loc['MKT_RF', 'coef']:.2f}", "Beta")
+    C.metric(k[1], "R² (in sample)", C.pct(mm["r2"], 0), "R-squared")
+    C.metric(k[2], "R² on unseen data", C.pct(mm["r2_oos"], 0))
     st.caption(f"{mm['n_obs']} daily observations, {mm['start']:%d %b %Y} → {mm['end']:%d %b %Y}. Chronological {train_frac:.0%}/{1-train_frac:.0%} split.")
-    H.footer()
     st.stop()
 
 try:
@@ -117,10 +119,10 @@ fb.update_layout(barmode="group", yaxis_title="Beta", height=360)
 st.plotly_chart(fb, use_container_width=True)
 
 k1, k2, k3, k4 = st.columns(4)
-H.metric(k1, "R² (in sample)", H.pct(res["r2"], 0), "R-squared")
-H.metric(k2, "R² on unseen test data", H.pct(res["oos_ols"]["R2_oos"], 0))
-H.metric(k3, "Annualised alpha", H.pct(res["alpha_annual"]), "Alpha")
-H.metric(k4, "Stock-specific risk (annual)", H.pct(res["resid_vol_annual"]))
+C.metric(k1, "R² (in sample)", C.pct(res["r2"], 0), "R-squared")
+C.metric(k2, "R² on unseen test data", C.pct(res["oos_ols"]["R2_oos"], 0))
+C.metric(k3, "Annualised alpha", C.pct(res["alpha_annual"]), "Alpha")
+C.metric(k4, "Stock-specific risk (annual)", C.pct(res["resid_vol_annual"]))
 
 st.markdown("### 3 · In plain words")
 for line in factor_story(res):
@@ -144,8 +146,7 @@ If OLS and Huber betas differ a lot, a few extreme days are driving the OLS resu
         """
     )
     st.dataframe(pd.concat({"OLS (train)": res["ols_train"].coef, "Robust (train)": res["robust_train"].coef}, axis=1).style.format("{:.3f}"))
-H.quiz("fac", [
+C.quiz("fac", [
     ("A market beta of 0.7 means…", ["It moves 70% as much as the market", "It earns 70% a year", "70% of its risk is market risk"], 0, "Beta is sensitivity to market moves."),
     ("Why a chronological train/test split?", ["It is faster", "A random split would leak future information", "Regulators require it"], 1, "Returns are time-ordered; random splits let the model peek ahead."),
 ])
-H.footer()

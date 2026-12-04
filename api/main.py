@@ -1,4 +1,4 @@
-"""Portfolio Lab REST API (FastAPI). Run: uvicorn api.main:app --reload"""
+"""AlphaFrontier REST API (FastAPI). Run: uvicorn api.main:app --reload"""
 from __future__ import annotations
 
 from datetime import date, timedelta
@@ -13,7 +13,7 @@ from core import data as D
 from core.models import MODELS
 from core.optimize import InfeasibleError, annualised_inputs, max_sharpe, min_variance, portfolio_stats
 
-app = FastAPI(title="Portfolio Lab API", version="1.0.0",
+app = FastAPI(title="AlphaFrontier API", version="1.0.0",
               description="Educational portfolio-construction endpoints. Not investment advice.")
 
 

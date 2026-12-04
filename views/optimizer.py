@@ -3,7 +3,6 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-import helpers as H
 from core import data as D
 from core.insights import DISCLAIMER, money_caption, portfolio_story
 from core.optimize import (
@@ -16,25 +15,29 @@ from core.optimize import (
 )
 from core.pdf_report import build_pdf
 from core.performance import portfolio_returns, scenario_paths, summarise
+from services import market
+from ui import activity
+from ui import components as C
+from ui import layout as L
+from ui.controls import settings_panel
 
-H.page_setup("Portfolio Optimizer", "🎯")
-st.title("🎯 Portfolio Optimizer")
+L.page_header("optimizer", title="Portfolio Optimizer")
 st.write("Find the mix of stocks with the best return for the risk taken, with and without a limit per stock.")
-cfg = H.sidebar_controls("opt")
-objective = st.sidebar.radio("Objective", ["Best return per unit of risk (max Sharpe)", "Lowest risk (min variance)"])
+cfg, extra = settings_panel("opt")
+objective = extra.radio("Objective", ["Best return per unit of risk (max Sharpe)", "Lowest risk (min variance)"])
 
 if len(cfg["tickers"]) < 3:
     st.warning("Pick at least 3 stocks.")
     st.stop()
 try:
-    mk = H.load_market(cfg["tickers"], cfg["mode"], cfg["demo"])
+    mk = market.load_market(cfg["tickers"], cfg["mode"], cfg["demo"])
 except D.DataError as exc:
-    st.error(f"{exc}  Try Demo mode in the sidebar.")
+    st.error(f"{exc}  Switch on **Demo data** in the header.")
     st.stop()
 
 a, b, c, d = mk["windows"]
 rf = mk["rf"]
-H.badge(mk["source"], mk["as_of"])
+C.badge(mk["source"], mk["as_of"])
 mu, cov = annualised_inputs(mk["rets_train"], cfg["shrink"], cfg["lw"])
 st.caption(f"Estimation window {a:%d %b %Y} → {b:%d %b %Y} ({len(mk['rets_train'])} trading days) · "
            f"test window {c:%d %b %Y} → {d:%d %b %Y} ({len(mk['rets_test'])} days) · risk-free {rf:.2%}")
@@ -53,6 +56,7 @@ except InfeasibleError as exc:
     st.stop()
 s_free, s_cap = portfolio_stats(w_free, mu, cov, rf), portfolio_stats(w_cap, mu, cov, rf)
 cap_label = f"Max {cfg['cap']:.0%} each"
+activity.log("Optimization", f"{len(cfg['tickers'])} stocks · cap {cfg['cap']:.0%} · {objective.split(' (')[0].lower()}", "optimizer")
 
 tab1, tab2, tab3, tab4 = st.tabs(["① Suggested mix", "② Risk vs reward curve", "③ Recent back-test", "④ What could happen next"])
 
@@ -61,16 +65,16 @@ with tab1:
     wt["Change"] = wt[cap_label] - wt["No cap"]
     st.dataframe(wt.style.format("{:.1%}").background_gradient(subset=["No cap", cap_label], cmap="Blues"), use_container_width=True)
     k = st.columns(5)
-    H.metric(k[0], "Return (historical)", H.pct(s_cap.ret))
-    H.metric(k[1], "Volatility", H.pct(s_cap.vol), "Volatility")
-    H.metric(k[2], "Sharpe ratio", f"{s_cap.sharpe:.2f}", "Sharpe ratio")
-    H.metric(k[3], "Holdings", f"{s_cap.n_hold}")
-    H.metric(k[4], "Effective positions", f"{s_cap.eff_n:.1f}", "Effective N")
+    C.metric(k[0], "Return (historical)", C.pct(s_cap.ret))
+    C.metric(k[1], "Volatility", C.pct(s_cap.vol), "Volatility")
+    C.metric(k[2], "Sharpe ratio", f"{s_cap.sharpe:.2f}", "Sharpe ratio")
+    C.metric(k[3], "Holdings", f"{s_cap.n_hold}")
+    C.metric(k[4], "Effective positions", f"{s_cap.eff_n:.1f}", "Effective N")
     st.markdown("**In plain words:**")
     story = portfolio_story(w_cap, s_cap, cfg["cap"], rf)
     for line in story:
         st.markdown(f"- {line}")
-    st.markdown(f"- 💬 On {H.money(cfg['amount'])}, a typical year's swing (1 volatility) is about **{H.money(s_cap.vol * cfg['amount'])}** either way.")
+    st.markdown(f"- 💬 On {C.money(cfg['amount'])}, a typical year's swing (1 volatility) is about **{C.money(s_cap.vol * cfg['amount'])}** either way.")
     c1, c2 = st.columns(2)
     c1.download_button("⬇️ Weights (CSV)", wt.to_csv().encode(), "portfolio_weights.csv", "text/csv")
 
@@ -112,7 +116,7 @@ with tab3:
         fig = go.Figure()
         for k_, v in curves.items():
             fig.add_scatter(x=v.index, y=v.values * cfg["amount"], name=k_)
-        fig.update_layout(yaxis_title=f"Value of {H.money(cfg['amount'])} invested (buy & hold)", height=420)
+        fig.update_layout(yaxis_title=f"Value of {C.money(cfg['amount'])} invested (buy & hold)", height=420)
         st.plotly_chart(fig, use_container_width=True)
         st.warning("A ~3-month test is **very short**. Annualised figures from ~60 days are noisy; use it to spot gross problems, "
                    "not to prove the strategy works. For a proper test, see **Walk-forward back-test**.")
@@ -122,10 +126,10 @@ with tab4:
     haircut = st.slider("Discount past returns by", 0.0, 1.0, 0.5, 0.05, help="Drift haircut. " + "Optimised portfolios look best on the data they were fitted to.")
     sc = scenario_paths(portfolio_returns(mk["rets_train"], w_cap, "daily"), drift_haircut=haircut)
     k = st.columns(4)
-    H.metric(k[0], "Bad year (5th pct)", H.pct(sc["p05"]), "VaR")
-    H.metric(k[1], "Typical (median)", H.pct(sc["p50"]))
-    H.metric(k[2], "Good year (95th pct)", H.pct(sc["p95"]))
-    H.metric(k[3], "Chance of a loss", H.pct(sc["prob_loss"], 0))
+    C.metric(k[0], "Bad year (5th pct)", C.pct(sc["p05"]), "VaR")
+    C.metric(k[1], "Typical (median)", C.pct(sc["p50"]))
+    C.metric(k[2], "Good year (95th pct)", C.pct(sc["p95"]))
+    C.metric(k[3], "Chance of a loss", C.pct(sc["prob_loss"], 0))
     st.caption(money_caption(sc["p05"], cfg["amount"], cfg["ccy"], "In a bad year (worst 5%)"))
     fig = go.Figure(go.Histogram(x=sc["terminal"], nbinsx=60))
     fig.add_vline(x=0, line_dash="dash")
@@ -135,7 +139,7 @@ with tab4:
 
 # ---- PDF summary
 pdf = build_pdf(
-    "Portfolio Lab summary", f"{len(cfg['tickers'])} stocks · cap {cfg['cap']:.0%} · estimation {a:%d %b %Y} to {b:%d %b %Y}",
+    "AlphaFrontier summary", f"{len(cfg['tickers'])} stocks · cap {cfg['cap']:.0%} · estimation {a:%d %b %Y} to {b:%d %b %Y}",
     [("Suggested weights", [wt.map(lambda v: f"{v:.1%}")]),
      ("In plain words", [s.replace("**", "") for s in story]),
      ("Scenarios (1 year)", [f"Bad year (5th percentile): {sc['p05']:.1%}; median {sc['p50']:.1%}; good year {sc['p95']:.1%}; "
@@ -143,10 +147,9 @@ pdf = build_pdf(
     DISCLAIMER)
 c2.download_button("⬇️ One-page PDF summary", pdf, "portfolio_summary.pdf", "application/pdf")
 
-H.quiz("opt", [
+C.quiz("opt", [
     ("The capped efficient frontier can sit above the uncapped one. True?", ["True", "False"], 1,
      "A cap only removes feasible portfolios, so the capped frontier is never better."),
     ("The historical return shown for the optimal mix is best read as…", ["A forecast", "A description of the fitted past"], 1,
      "The weights were chosen because they looked good on this exact data."),
 ])
-H.footer()

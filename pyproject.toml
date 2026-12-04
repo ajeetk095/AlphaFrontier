@@ -5,6 +5,7 @@ filterwarnings = ["ignore::DeprecationWarning", "ignore::FutureWarning"]
 
 [tool.ruff]
 line-length = 120
+extend-exclude = ["docs/*.ipynb"]
 target-version = "py311"
 
 [tool.ruff.lint]

@@ -1,12 +1,26 @@
-# Portfolio Lab: technical documentation
+# AlphaFrontier: technical documentation
 
 ## 0. What's new in 2.0
 Walk-forward back-test, Black-Litterman, risk & stress, model comparison, estimation-noise lab, learning track, snapshot fallback, India mode, PDF export, REST API, Docker. See `CHANGELOG.md`.
 
 ## 1. Architecture
+**UI conventions.** The sidebar is navigation only. Every analysis page follows
+*page header → Settings & filters → run/content → results*. Global switches (Demo data, Dark mode) live in the header.
+To add a page: create `views/<name>.py`, add a `PageDef` to `ui/nav.py`; the router, sidebar and Overview pick it up.
+
 ```
-app.py                      Home: market snapshot, headline portfolio, guidance
-helpers.py                  cached data access, data windows, shared sidebar, layout
+app.py                      Entry point: st.navigation router + global shell (header, sidebar nav, footer)
+ui/
+  nav.py                    Single registry of pages/groups (sidebar, homepage cards, breadcrumbs read it)
+  theme.py                  Design tokens + one stylesheet (light/dark differ only by token values)
+  layout.py                 App header, page header (breadcrumb + title), footer
+  controls.py               settings_panel(): per-page filter section (replaces the old sidebar controls)
+  components.py             metric, badge, card, empty state, quiz
+  activity.py               In-session activity log shown on the Overview
+services/
+  market.py                 Cached data access, analysis windows, load_market / load_history
+  overview.py               Cached snapshot + headline portfolio for the Overview
+views/                      One module per page (see nav.py for titles, groups and order)
 core/
   data.py                   Yahoo Finance prices, French factors, synthetic demo data
   optimize.py               max-Sharpe / min-variance (cvxpy), efficient frontier, stats
@@ -20,7 +34,6 @@ core/
   robustness.py             bootstrap weight stability
   insights.py / glossary.py plain-language text, tooltips
   pdf_report.py             PDF export
-pages/                      Learn · Optimizer · Back-test · Black-Litterman · Risk · Models · Factors · Simulation · Report · About
 api/main.py                 FastAPI service
 scripts/refresh_snapshot.py daily data snapshot (GitHub Action)
 tests/                      core, platform (fallback/API/PDF) and headless page tests
